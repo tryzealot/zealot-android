@@ -32,7 +32,7 @@ zealot.setUpdatePresenter { activity, release ->
 
 ## Update sheet
 
-The sheet is available in [development builds](automatic-updates.md). Configure
+The sheet is available in the stable SDK. Configure
 it before calling `enableUpdatePrompts(downloadUpdates = true)`. The palette
 and font can be set independently.
 
