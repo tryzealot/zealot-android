@@ -1,12 +1,12 @@
 # Zealot Android SDK
 
-| Stable update dialog | In-app update sheet preview |
+| Stable update dialog | In-app update sheet |
 | :---: | :---: |
-| <img src="documentation/images/stable-dialog.png" width="288" alt="The stable SDK shows release notes with Later and Update now actions"> | <img src="documentation/images/in-app-sheet.png" width="288" alt="The development build shows release notes with Later and Download actions in a bottom sheet"> |
+| <img src="documentation/images/stable-dialog.png" width="288" alt="The stable SDK shows release notes with Later and Update now actions"> | <img src="documentation/images/in-app-sheet.png" width="288" alt="The SDK shows release notes with Later and Download actions in a bottom sheet"> |
 
 ## Install
 
-**Stable version [v0.3.1](https://github.com/tryzealot/zealot-android/releases/tag/v0.3.1)** · Android API 21+ · `compileSdk` 37+
+**Stable version [v0.4.0](https://github.com/tryzealot/zealot-android/releases/tag/v0.4.0)** · Android API 21+ · `compileSdk` 37+
 
 Add JitPack inside `dependencyResolutionManagement.repositories` in
 `settings.gradle.kts`.
@@ -19,7 +19,7 @@ Add the SDK to your app module's `build.gradle.kts`.
 
 ```kotlin
 dependencies {
-    implementation("com.github.tryzealot:zealot-android:v0.3.1")
+    implementation("com.github.tryzealot:zealot-android:v0.4.0")
 }
 ```
 
@@ -45,14 +45,14 @@ Zealot.create(this)
 Use your server's base URL and the **Channel KEY** from its Android channel.
 To see the dialog, run a build with a lower `versionCode` than the build
 published to that channel. The stable SDK hands the release link to Android.
-Development builds also support [optional in-app APK downloads](documentation/automatic-updates.md#download-apks-in-the-app).
+[Optional in-app APK downloads](documentation/automatic-updates.md#download-apks-in-the-app) are available for Zealot-distributed builds.
 
 ## Documentation
 
 | Guide | What it covers |
 | --- | --- |
 | [Integration](documentation/integration.md) | Groovy, Java, Flutter, variants, callbacks, and troubleshooting |
-| [Automatic and in-app updates](documentation/automatic-updates.md) | Development preview of background downloads and the update sheet |
+| [Automatic and in-app updates](documentation/automatic-updates.md) | Activity prompts, background downloads, and the update sheet |
 | [Customization](documentation/customization.md) | Dialog options, custom UI, colors, fonts, and languages |
 | [Upgrade guide](documentation/migration.md) | Compatibility, migration from 0.2.0, and switching from a fork |
 | [Development](documentation/development.md) | Run the sample, test, and verify a published build |

@@ -1,8 +1,8 @@
 # Automatic prompts and in-app updates
 
-> These features are currently available in development builds. For the
-> published stable SDK, use the [README quickstart](../README.md#quickstart).
-> For a development build, start with the [sample app](development.md#run-the-sample).
+> These features are available in the stable SDK. For the minimal setup, use
+> the [README quickstart](../README.md#quickstart). To exercise the complete
+> flow, start with the [sample app](development.md#run-the-sample).
 
 Call `enableUpdatePrompts()` once from your main Activity. Zealot performs the
 check when the Activity is in the foreground and displays a card with

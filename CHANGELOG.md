@@ -5,24 +5,31 @@ for published versions.
 
 ## Unreleased
 
-<!-- Move the entries being released to the matching numbered section in the release PR. -->
+Changes for the next release will be added here.
 
-- Let apps personalize the in-app update sheet with an Android color overlay and a custom typeface.
+## 0.4.0
+
+### What's Changed
+
+- Add lifecycle-aware update checks and automatic Activity prompts. **Later** suppresses automatic prompts for the selected build and channel for the current app process, while an explicit `checkNow()` can show the deferred release again.
+- Add optional in-app APK download and installation for Zealot-distributed builds, with WorkManager, a minimizable bottom sheet, notification progress, APK verification, cancellation and restart recovery.
+- Expose `UpdatePrompts.downloadsEnabled` so an app can check whether in-app downloads are available. Unsupported installations keep the release-link flow and report the reason in the log.
+- Localize the built-in update UI in English, Simplified Chinese, German, French and Russian. Add `setLocale(Locale)` for a per-instance override.
+- Allow apps to customize the in-app update sheet with Android colors and a custom typeface.
 - Keep the update sheet inside system insets and make long release notes fully scrollable.
+- Add one-call update prompts for an Activity with light and dark themes, app branding, animated release notes and manual checks.
+- Add an opt-in update check that follows Activity resume and pause events. It retries after an error or cancellation and stops after the first successful result.
+- Verify JVM compatibility with the checked-in API baseline generated from the published `v0.3.1` AAR and build independent Java and Kotlin consumers in debug and release with R8.
 
-- Add optional in-app APK download and installation for Zealot-distributed
-  builds, with WorkManager, a minimizable bottom sheet, notification progress, APK
-  verification, cancellation and restart recovery.
-- Localize the built-in update UI in English, Simplified Chinese, German,
-  French and Russian. Add `setLocale(Locale)` for a per-instance override.
-- Add one-call update prompts for an Activity. The non-modal card supports
-  light and dark themes, app branding, animated release notes, a session-only
-  Later action, and manual checks.
-- Add an opt-in update check that follows an Activity's resume and pause events.
-  It retries on the next resume after an error or cancellation and stops after
-  the first successful result.
-- Verify JVM compatibility with the published `v0.3.1` AAR in CI and build
-  independent Java and Kotlin consumers in debug and release with R8.
+### Upgrade
+
+Apps using `v0.3.1` can replace the dependency version with `v0.4.0`. Existing Kotlin and Java entry points remain available. APK downloads are opt-in and require the manifest setup described in the [automatic updates guide](documentation/automatic-updates.md#download-apks-in-the-app).
+
+### Versions and Dependencies
+
+- Minimum Android API: 21. Minimum `compileSdk` for consuming apps: 37.
+- Published dependencies: OkHttp `5.5.1`, AndroidX Core `1.13.1`, and WorkManager `2.10.5`.
+- SDK build toolchain: JDK `17`, Gradle `9.9.2`, and Android Gradle Plugin `9.5.2`.
 
 ## 0.3.1
 
