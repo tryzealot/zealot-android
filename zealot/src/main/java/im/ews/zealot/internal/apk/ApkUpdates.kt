@@ -3,9 +3,11 @@ package im.ews.zealot.internal.apk
 import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -47,15 +49,43 @@ internal class ApkUpdates(
 ) {
     companion object {
         @Suppress("DEPRECATION")
-        fun supported(context: Context): Boolean {
+        fun unavailableReason(context: Context): String? {
             val packages = context.packageManager
             val packageName = context.packageName
-            val installer = if (Build.VERSION.SDK_INT >= 30) {
-                packages.getInstallSourceInfo(packageName).installingPackageName
-            } else packages.getInstallerPackageName(packageName)
-            return installer != "com.android.vending" && (Build.VERSION.SDK_INT < 26 ||
-                packages.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS)
-                    .requestedPermissions?.contains(Manifest.permission.REQUEST_INSTALL_PACKAGES) == true)
+            val installer = try {
+                if (Build.VERSION.SDK_INT >= 30) {
+                    packages.getInstallSourceInfo(packageName).installingPackageName
+                } else packages.getInstallerPackageName(packageName)
+            } catch (_: PackageManager.NameNotFoundException) {
+                return "app install source could not be read"
+            }
+            if (installer == "com.android.vending") return "app installed by Google Play"
+
+            val permissions = packages.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS)
+                .requestedPermissions.orEmpty()
+            if (Build.VERSION.SDK_INT >= 26 && Manifest.permission.REQUEST_INSTALL_PACKAGES !in permissions) {
+                return "missing REQUEST_INSTALL_PACKAGES"
+            }
+            if (Build.VERSION.SDK_INT >= 28 && Manifest.permission.FOREGROUND_SERVICE !in permissions) {
+                return "missing FOREGROUND_SERVICE"
+            }
+            if (Build.VERSION.SDK_INT >= 34 && context.applicationInfo.targetSdkVersion >= 34 &&
+                Manifest.permission.FOREGROUND_SERVICE_DATA_SYNC !in permissions
+            ) {
+                return "missing FOREGROUND_SERVICE_DATA_SYNC"
+            }
+            if (Build.VERSION.SDK_INT >= 29) {
+                val component = ComponentName(context, "androidx.work.impl.foreground.SystemForegroundService")
+                val type = try {
+                    packages.getServiceInfo(component, 0).foregroundServiceType
+                } catch (_: PackageManager.NameNotFoundException) {
+                    0
+                }
+                if (type and ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC == 0) {
+                    return "WorkManager's foreground service requires the dataSync type"
+                }
+            }
+            return null
         }
     }
 

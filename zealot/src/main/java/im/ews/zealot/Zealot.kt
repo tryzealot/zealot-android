@@ -203,7 +203,9 @@ class Zealot private constructor(context: Context) {
 
     /**
      * Opts into background APK downloads for a Zealot-distributed build.
-     * On Android 8 and later, the app must declare REQUEST_INSTALL_PACKAGES.
+     * Configure installation and WorkManager's dataSync foreground service in the app manifest.
+     * If this installation cannot use APK downloads, prompts use release links and
+     * [UpdatePrompts.downloadsEnabled] reports false.
      */
     fun enableUpdatePrompts(downloadUpdates: Boolean): UpdatePrompts {
         check(Looper.myLooper() == Looper.getMainLooper()) { "enable update prompts on the main thread" }

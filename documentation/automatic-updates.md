@@ -25,10 +25,12 @@ Call them on the main thread. Zealot removes the prompt when the Activity is
 destroyed. Call `close()` to stop prompts sooner or before attaching another
 channel or configuration to the same Activity.
 
-**Later** defers the build on that channel for the current app process. The
-choice survives a return from the background. A cold launch or a manual
-check can show the release again. After the first successful check, another
-automatic check can run when the Activity resumes at least an hour later.
+**Later** suppresses automatic prompts for that build and channel for the
+current app process, including when the app returns from the background.
+A cold launch allows automatic prompts again. An explicit `checkNow()` can
+show the deferred release during the same session. After the first successful
+check, another automatic check can run when the Activity resumes at least an
+hour later.
 A manual check can also report that the app is current or the check failed.
 On the update sheet, Back and a tap outside the sheet also defer an available
 update for the current session.
@@ -45,11 +47,35 @@ val updates = Zealot.create(this)
     .enableUpdatePrompts(downloadUpdates = true)
 ```
 
-Declare the installation permission in the Zealot distribution's manifest.
+Declare WorkManager in the Gradle configuration for the variants that use
+in-app downloads so lint can resolve the service class. If the app already
+depends on WorkManager, use its existing dependency. Zealot uses
+`androidx.work:work-runtime:2.10.5`.
+
+Configure the Zealot distribution's manifest. WorkManager supplies
+`FOREGROUND_SERVICE`. If the app already configures WorkManager's foreground
+service, include `dataSync` alongside its existing service types.
 
 ```xml
-<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <application>
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
+    </application>
+</manifest>
 ```
+
+Read `updates.downloadsEnabled` (`getDownloadsEnabled()` in Java) to check
+whether the opt-in took effect. For Google Play installs or incomplete
+manifest setup, Zealot logs the reason under the `Zealot` tag and keeps
+the release-link prompts available. The property reports capability for the
+attached prompt session. Android can still require permission from the user
+at installation time, and some releases can require a browser.
 
 If you want progress in the notification shade on Android 13 and later,
 declare `android.permission.POST_NOTIFICATIONS` and request it in your app.
@@ -66,12 +92,17 @@ own client and the app's Android network security configuration.
 | --- | --- |
 | Download | Progress and a cancel action. One WorkManager job runs per server and channel. |
 | Continue in background | The sheet closes. The compact action reopens it, and a notification shows progress when allowed. Back and a tap outside the sheet also minimize it. |
-| Ready to install | Zealot checks the application ID, version code, and signing certificate. The verified APK can be reused after a restart for up to seven days. |
+| Ready to install | Zealot checks the application ID, exact newer version code, and signer compatibility with the installed app. The validated APK can be reused after a restart for up to seven days. |
 | Allow installation | Android may require the user to allow installations from the app in Settings. Return to the app and tap Install. |
 | Install | Android asks for confirmation. Cancelling this dialog keeps the verified APK for a later attempt. |
 
+Validation covers package identity, build and signer compatibility. The
+[Zealot release API](https://github.com/tryzealot/zealot/blob/develop/swagger/v1/swagger_en.json)
+does not supply an APK digest. Android enforces its own signature and
+installation rules when installing the APK.
+
 If a successful check finds a different build or an empty release list, Zealot
-discards the outdated APK. A failed check keeps the verified download available
+discards the outdated APK. A failed check keeps the validated download available
 for installation. Closing the screen before Android shows its confirmation
 releases the installer session and keeps the APK for retry.
 

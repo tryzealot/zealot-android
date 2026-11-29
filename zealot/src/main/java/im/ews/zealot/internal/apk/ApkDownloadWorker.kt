@@ -1,5 +1,6 @@
 package im.ews.zealot.internal.apk
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -186,6 +187,8 @@ internal class ApkDownloadWorker(context: Context, parameters: WorkerParameters)
             )
     }
 
+    // The consuming app declares dataSync. ApkUpdates checks its merged manifest before scheduling.
+    @SuppressLint("SpecifyForegroundServiceType")
     private fun foregroundInfo(builder: Notification.Builder): ForegroundInfo {
         val notification = builder.build()
         return if (Build.VERSION.SDK_INT >= 29) {

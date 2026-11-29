@@ -1,13 +1,18 @@
 package im.ews.zealot
 
+import android.Manifest
 import android.app.Activity
+import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.TextView
+import androidx.work.testing.WorkManagerTestInitHelper
+import im.ews.zealot.internal.apk.ApkUpdates
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
@@ -26,6 +31,7 @@ import org.robolectric.Shadows
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
+import org.robolectric.util.ReflectionHelpers
 import java.util.Locale
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -54,6 +60,67 @@ class UpdatePromptsTest {
             .body(reply.body.toResponseBody())
             .build()
     }.build().also { it.dispatcher.idleCallback = Runnable { finished.add(Unit) } }
+
+    @Test
+    fun missingDownloadConfigurationLeavesReleaseLinksAvailable() {
+        release("12")
+        val screen = screen()
+        val activity = screen.get()
+        Shadows.shadowOf(activity.packageManager).setInstallSourceInfo(activity.packageName, null, null)
+        val prompts = zealot(screen).enableUpdatePrompts(downloadUpdates = true)
+        assertFalse(prompts.downloadsEnabled)
+        screen.show()
+        deliver()
+        screen.assertText(screen.get().getString(R.string.zealot_prompt_open))
+        screen.pause().stop().destroy()
+    }
+
+    @Test
+    fun playInstallKeepsDownloadOptInDisabled() {
+        val screen = screen()
+        val activity = screen.get()
+        val packages = Shadows.shadowOf(activity.packageManager)
+        packages.getInternalMutablePackageInfo(activity.packageName).requestedPermissions = arrayOf(
+            Manifest.permission.REQUEST_INSTALL_PACKAGES,
+            Manifest.permission.FOREGROUND_SERVICE,
+            Manifest.permission.FOREGROUND_SERVICE_DATA_SYNC
+        )
+        packages.setInstallSourceInfo(activity.packageName, "com.android.vending", "com.android.vending")
+        assertEquals("app installed by Google Play", ApkUpdates.unavailableReason(activity))
+        assertFalse(zealot(screen).enableUpdatePrompts(downloadUpdates = true).downloadsEnabled)
+        screen.destroy()
+    }
+
+    @Test
+    fun downloadsRequireDataSyncAndAcceptItAlongsideOtherServiceTypes() {
+        val screen = screen()
+        val activity = screen.get()
+        val packages = Shadows.shadowOf(activity.packageManager)
+        packages.setInstallSourceInfo(activity.packageName, null, null)
+        val component = ComponentName(activity, "androidx.work.impl.foreground.SystemForegroundService")
+        val service = packages.addServiceIfNotPresent(component)
+        packages.getInternalMutablePackageInfo(activity.packageName).requestedPermissions = arrayOf(
+            Manifest.permission.REQUEST_INSTALL_PACKAGES,
+            Manifest.permission.FOREGROUND_SERVICE,
+            Manifest.permission.FOREGROUND_SERVICE_DATA_SYNC
+        )
+        val fallback = zealot(screen).enableUpdatePrompts(downloadUpdates = true)
+        assertFalse(fallback.downloadsEnabled)
+        fallback.close()
+
+        ReflectionHelpers.setField(service, "mForegroundServiceType",
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        packages.addOrUpdateService(service)
+        WorkManagerTestInitHelper.initializeTestWorkManager(activity.application)
+        try {
+            val prompts = zealot(screen).enableUpdatePrompts(downloadUpdates = true)
+            assertTrue(prompts.downloadsEnabled)
+            prompts.close()
+        } finally {
+            screen.destroy()
+            WorkManagerTestInitHelper.closeWorkDatabase()
+        }
+    }
 
     @Test
     fun laterLastsForTheSessionAndManualChecksCanShowTheSameRelease() {

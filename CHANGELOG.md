@@ -5,6 +5,8 @@ for published versions.
 
 ## Unreleased
 
+<!-- Move the entries being released to the matching numbered section in the release PR. -->
+
 - Let apps personalize the in-app update sheet with an Android color overlay and a custom typeface.
 - Keep the update sheet inside system insets and make long release notes fully scrollable.
 

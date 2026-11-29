@@ -43,8 +43,9 @@ Zealot.create(this)
 ```
 
 Use your server's base URL and the **Channel KEY** from its Android channel.
-To see the dialog, run an older build of the same app and publish a build with
-a higher `versionCode` to that channel.
+To see the dialog, run a build with a lower `versionCode` than the build
+published to that channel. The stable SDK hands the release link to Android.
+Development builds also support [optional in-app APK downloads](documentation/automatic-updates.md#download-apks-in-the-app).
 
 ## Documentation
 

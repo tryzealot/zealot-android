@@ -45,7 +45,7 @@ jobs:
       - name: Assemble library and sample
         run: bash .github/scripts/run-gradle.sh :zealot:assembleDebug :app:assembleDebug :zealot:assembleRelease :app:assembleRelease
 
-      - name: Check compatibility with the published SDK
+      - name: Check compatibility with the checked-in JVM API baseline
         run: python3 .github/scripts/check-api.py zealot/build/outputs/aar/zealot-release.aar --baseline zealot/api/v0.3.1.txt
 
       - name: Run Android lint

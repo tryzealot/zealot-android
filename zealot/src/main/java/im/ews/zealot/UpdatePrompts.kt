@@ -6,6 +6,7 @@ import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Looper
 import android.os.SystemClock
+import android.util.Log
 import android.view.ViewTreeObserver
 import im.ews.zealot.internal.UpdateNotice
 import im.ews.zealot.internal.UpdatePromptBanner
@@ -82,9 +83,22 @@ class UpdatePrompts private constructor(
     private var openedBuild: String? = null
     private var notice: UpdateNotice? = null
     private var retryAction: RetryAction? = null
-    private val apkUpdates = if (downloadUpdates && ApkUpdates.supported(activity)) {
-        ApkUpdates(application, channel.endpoint, channel.key, locale, ::refresh)
+    private val apkUpdates = if (downloadUpdates) {
+        val reason = ApkUpdates.unavailableReason(activity)
+        if (reason == null) {
+            ApkUpdates(application, channel.endpoint, channel.key, locale, ::refresh)
+        } else {
+            Log.w("Zealot", "APK downloads unavailable: $reason. Using release links.")
+            null
+        }
     } else null
+
+    /**
+     * Whether this handle is configured for in-app APK downloads. Individual releases
+     * may still require a browser, and Android may ask the user to allow installation.
+     */
+    val downloadsEnabled: Boolean get() = apkUpdates != null
+
     private val sheet = apkUpdates?.let { UpdatePromptSheet(activity, locale, sheetTheme, sheetTypeface) }
 
     private val focusListener = ViewTreeObserver.OnWindowFocusChangeListener { hasFocus ->

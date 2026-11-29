@@ -34,7 +34,10 @@ def changelog_entry(version):
     entries = [section.partition("\n")[2].strip()
                for section in sections if section.partition("\n")[0].strip() == version]
     if len(entries) != 1 or not entries[0]:
-        raise SystemExit(f"CHANGELOG.md must contain one non-empty '## {version}' section.")
+        raise SystemExit(
+            f"CHANGELOG.md must contain one non-empty '## {version}' section. "
+            "Move the entries being shipped from '## Unreleased' into that section before releasing."
+        )
     return re.sub(r"^### ", "## ", entries[0], flags=re.MULTILINE)
 
 
