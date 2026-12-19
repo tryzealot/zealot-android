@@ -34,4 +34,5 @@
   <string name="zealot_apk_permission">Autorisez cette application à installer des mises à jour dans les paramètres Android, puis revenez ici.</string>
   <string name="zealot_apk_allow">Autoriser l’installation</string>
   <string name="zealot_apk_blocked">Android a bloqué l’installation. Vérifiez les restrictions de l’appareil avant de réessayer.</string>
+  <string name="zealot_apk_compact_progress">Mise à jour · %1$s</string>
 </resources>

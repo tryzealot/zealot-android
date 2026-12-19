@@ -70,7 +70,7 @@ internal class UpdatePromptSheet(
         val activity = owner.get() ?: return
         if (activity.isFinishing || activity.isDestroyed) return
         val colors = UpdateSheetColors(activity, theme)
-        val body = BannerContent(activity, colors, typeface).apply {
+        val body = BannerContent(activity, colors, typeface, isSheet = true).apply {
             setUpdateLocale(locale)
             populate(notice, open, later, retry, dismiss, transferAction, minimize = minimize)
         }
@@ -113,7 +113,13 @@ internal class UpdatePromptSheet(
             next.window?.let { configureWindow(it, activity.window, surface) }
             dialog = next
             updatePanel(previous, newPanel)
-            next.show()
+            try {
+                next.show()
+            } catch (_: WindowManager.BadTokenException) {
+                // The Activity can lose its window between a download callback and show().
+                hide()
+                return
+            }
             next.window?.setLayout(MATCH_PARENT, MATCH_PARENT)
             viewport?.let(ViewCompat::requestApplyInsets)
         } else {
@@ -223,7 +229,10 @@ internal class UpdatePromptSheet(
 }
 
 private class SheetLayout(context: Activity, private val body: BannerContent, surface: Int) : ScrollView(context) {
-    private val notesViewport = NotesViewport(context)
+    private val notesViewport = NotesViewport(context).apply {
+        isVerticalFadingEdgeEnabled = true
+        setFadingEdgeLength(body.dp(16))
+    }
     private val actions = body.sheetActions
     private var contentInsets = Insets.NONE
 

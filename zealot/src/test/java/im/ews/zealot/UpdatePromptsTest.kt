@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.Typeface
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
@@ -12,6 +13,11 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.work.testing.WorkManagerTestInitHelper
+import im.ews.zealot.internal.UpdateNotice
+import im.ews.zealot.internal.UpdatePromptBanner
+import im.ews.zealot.internal.UpdateSpinner
+import im.ews.zealot.internal.apk.ApkUpdateStatus
+import im.ews.zealot.internal.apk.ApkUpdateStatus.Stage
 import im.ews.zealot.internal.apk.ApkUpdates
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -62,6 +68,69 @@ class UpdatePromptsTest {
     }.build().also { it.dispatcher.idleCallback = Runnable { finished.add(Unit) } }
 
     @Test
+    fun minimizedActionsKeepTheConfiguredFontAndReopenTheSheet() {
+        val screen = screen().show()
+        val banner = UpdatePromptBanner(screen.get(), null, 0, Typeface.SERIF)
+        val expected = Typeface.create(Typeface.SERIF, 500, false)
+        for ((stage, label) in listOf(Stage.DOWNLOADING to R.string.zealot_apk_view_download,
+            Stage.READY to R.string.zealot_apk_ready)) {
+            var expanded = false
+            banner.render(UpdateNotice.Minimized(ApkUpdateStatus(stage)), {}, {}, {}, {}, { _, _ -> }) { expanded = true }
+            val button = requireNotNull(screen.card()).descendants().filterIsInstance<Button>().single()
+            assertEquals(expected, button.typeface)
+            assertEquals(screen.get().getColor(R.color.zealot_prompt_on_accent), button.currentTextColor)
+            assertNotNull(button.compoundDrawablesRelative.first())
+            screen.tap(label)
+            assertTrue(expanded)
+        }
+        banner.hide()
+        screen.pause().stop().destroy()
+    }
+
+    @Test
+    fun minimizedProgressKeepsTheButtonAndIgnoresClicksAfterRemoval() {
+        val screen = screen().show()
+        val banner = UpdatePromptBanner(screen.get(), Locale.FRENCH, 0, null)
+        var taps = 0
+        fun render(percent: Int): Button {
+            val notice = UpdateNotice.Minimized(ApkUpdateStatus(Stage.DOWNLOADING, percent))
+            banner.render(notice, {}, {}, {}, {}, { _, _ -> }) { taps++ }
+            return requireNotNull(screen.card()).descendants().filterIsInstance<Button>().single()
+        }
+        val button = render(-1)
+        assertEquals("Voir le téléchargement", button.text.toString())
+        assertSame(button, render(9))
+        assertTrue(button.text.startsWith("Mise à jour · 9"))
+        assertSame(button, render(100))
+        assertTrue(button.text.startsWith("Mise à jour · 100"))
+        button.performClick()
+        banner.hide()
+        button.performClick()
+        assertEquals(1, taps)
+        screen.pause().stop().destroy()
+    }
+
+    @Test
+    fun busyIndicatorRotatesWhileVisibleAndStopsWhenRemoved() {
+        val screen = screen().show()
+        val prompts = zealot(screen).enableUpdatePrompts()
+        prompts.checkNow()
+        val spinner = requireNotNull(screen.card()).descendants().filterIsInstance<UpdateSpinner>().single()
+        // Robolectric leaves the attached window GONE until visibility is dispatched.
+        spinner.dispatchWindowVisibilityChanged(View.VISIBLE)
+        val initial = spinner.rotation
+        settleMotion()
+        assertTrue(spinner.rotation != initial)
+        replies.add(Reply(200, """{"releases":[]}"""))
+        deliver()
+        assertFalse(spinner.isAttachedToWindow)
+        val stopped = spinner.rotation
+        settleMotion()
+        assertEquals(stopped, spinner.rotation, 0f)
+        screen.pause().stop().destroy()
+    }
+
+    @Test
     fun missingDownloadConfigurationLeavesReleaseLinksAvailable() {
         release("12")
         val screen = screen()
@@ -92,7 +161,7 @@ class UpdatePromptsTest {
     }
 
     @Test
-    fun downloadsRequireDataSyncAndAcceptItAlongsideOtherServiceTypes() {
+    fun downloadsRequireBothDataSyncAndAnInitializedWorkManager() {
         val screen = screen()
         val activity = screen.get()
         val packages = Shadows.shadowOf(activity.packageManager)
@@ -111,6 +180,11 @@ class UpdatePromptsTest {
         ReflectionHelpers.setField(service, "mForegroundServiceType",
             ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         packages.addOrUpdateService(service)
+        assertNull(ApkUpdates.unavailableReason(activity))
+        val beforeInit = zealot(screen).enableUpdatePrompts(downloadUpdates = true)
+        assertFalse(beforeInit.downloadsEnabled)
+        beforeInit.close()
+
         WorkManagerTestInitHelper.initializeTestWorkManager(activity.application)
         try {
             val prompts = zealot(screen).enableUpdatePrompts(downloadUpdates = true)

@@ -34,4 +34,5 @@
   <string name="zealot_apk_permission">Разрешите приложению устанавливать обновления в настройках Android, затем вернитесь сюда.</string>
   <string name="zealot_apk_allow">Разрешить установку</string>
   <string name="zealot_apk_blocked">Android заблокировал установку. Проверьте ограничения устройства и попробуйте снова.</string>
+  <string name="zealot_apk_compact_progress">Загрузка · %1$s</string>
 </resources>

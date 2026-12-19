@@ -35,4 +35,5 @@
   <string name="zealot_apk_permission">Allow this app to install updates in Android settings. Then return here to install.</string>
   <string name="zealot_apk_allow">Allow installation</string>
   <string name="zealot_apk_blocked">Android blocked this installation. Check device restrictions before trying again.</string>
+  <string name="zealot_apk_compact_progress">Downloading · %1$s</string>
 </resources>

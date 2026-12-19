@@ -16,6 +16,7 @@ import android.provider.Settings
 import androidx.lifecycle.Observer
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
+import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
@@ -133,19 +134,28 @@ internal class ApkUpdates(
         ApkInstaller.detach(app, this)
     }
 
-    fun canDownload(release: ReleaseInfo): Boolean {
-        val url = release.installUrl.toHttpUrlOrNull() ?: return false
-        return release.installUrl.length <= 8_000 && url.isHttps && url.username.isEmpty() && url.password.isEmpty() &&
-            (release.buildVersion.toLongOrNull() ?: 0L) > installedBuild(app)
+    fun canDownload(release: ReleaseInfo): Boolean = downloadInput(release) != null
+
+    private fun downloadInput(release: ReleaseInfo): Data? {
+        if (release.installUrl.length > 8_000) return null
+        val url = release.installUrl.toHttpUrlOrNull() ?: return null
+        if (!url.isHttps || url.username.isNotEmpty() || url.password.isNotEmpty()) return null
+        val build = release.buildVersion.toLongOrNull() ?: return null
+        if (build <= installedBuild(app)) return null
+        return try {
+            workDataOf("url" to release.installUrl, "build" to build, "locale" to locale?.toLanguageTag())
+        } catch (_: IllegalStateException) {
+            // WorkManager limits serialized bytes, not the character count of the URL.
+            null
+        }
     }
 
     fun download(release: ReleaseInfo) {
         if (enqueued != null || latest?.state?.isFinished == false) return
-        if (!canDownload(release)) return
+        val input = downloadInput(release) ?: return
         val build = release.buildVersion.toLong()
         val request = OneTimeWorkRequestBuilder<ApkDownloadWorker>()
-            .setInputData(workDataOf("url" to release.installUrl, "build" to build,
-                "locale" to locale?.toLanguageTag()))
+            .setInputData(input)
             .addTag(scope)
             .addTag("build:$build")
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
