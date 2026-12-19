@@ -52,9 +52,11 @@ in-app downloads so lint can resolve the service class. If the app already
 depends on WorkManager, use its existing dependency. Zealot uses
 `androidx.work:work-runtime:2.10.5`.
 
-Configure the Zealot distribution's manifest. WorkManager supplies
-`FOREGROUND_SERVICE`. If the app already configures WorkManager's foreground
-service, include `dataSync` alongside its existing service types.
+WorkManager contributes `FOREGROUND_SERVICE` to the merged manifest even when
+in-app downloads are disabled. Declare the additional permissions below only
+in the variants distributed through Zealot. If the app already configures
+WorkManager's foreground service, include `dataSync` alongside its existing
+service types.
 
 ```xml
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
@@ -71,11 +73,12 @@ service, include `dataSync` alongside its existing service types.
 ```
 
 Read `updates.downloadsEnabled` (`getDownloadsEnabled()` in Java) to check
-whether the opt-in took effect. For Google Play installs or incomplete
-manifest setup, Zealot logs the reason under the `Zealot` tag and keeps
-the release-link prompts available. The property reports capability for the
-attached prompt session. Android can still require permission from the user
-at installation time, and some releases can require a browser.
+whether the opt-in took effect. For Google Play installs, incomplete manifest
+setup or an uninitialized WorkManager, Zealot logs the reason under the
+`Zealot` tag and keeps the release-link prompts available.
+The property reports capability for the attached prompt session. Android can
+still require permission at installation time. Individual releases may open
+in a browser, for example when their URL exceeds WorkManager's input limit.
 
 If you want progress in the notification shade on Android 13 and later,
 declare `android.permission.POST_NOTIFICATIONS` and request it in your app.
@@ -85,21 +88,22 @@ are disabled.
 Use a signed universal APK of up to 512 MiB served over HTTPS. If a channel
 requires browser login, the sheet offers to open the release link. If the app
 initializes WorkManager itself, complete that setup before enabling APK updates.
+The SDK includes the R8 rules for the download worker and the WorkManager database.
 Checks use the configured OkHttp client. Background APK downloads use their
 own client and the app's Android network security configuration.
 
 | Step | What the user sees |
 | --- | --- |
 | Download | Progress and a cancel action. One WorkManager job runs per server and channel. |
-| Continue in background | The sheet closes. The compact action reopens it, and a notification shows progress when allowed. Back and a tap outside the sheet also minimize it. |
+| Continue in background | The compact button shows the download percentage when the file size is known. Tap it to reopen the sheet. Back and a tap outside also minimize the sheet. Notifications show progress when allowed. |
 | Ready to install | Zealot checks the application ID, exact newer version code, and signer compatibility with the installed app. The validated APK can be reused after a restart for up to seven days. |
 | Allow installation | Android may require the user to allow installations from the app in Settings. Return to the app and tap Install. |
-| Install | Android asks for confirmation. Cancelling this dialog keeps the verified APK for a later attempt. |
+| Install | Android asks for confirmation. Cancelling this dialog keeps the downloaded APK for a later attempt. |
 
-Validation covers package identity, build and signer compatibility. The
-[Zealot release API](https://github.com/tryzealot/zealot/blob/develop/swagger/v1/swagger_en.json)
-does not supply an APK digest. Android enforces its own signature and
-installation rules when installing the APK.
+Before handing the APK to Android, the SDK checks the package name, the
+expected newer version code and signer compatibility. It does not compare the
+downloaded bytes with a server-provided digest. Android enforces its own
+signature and installation rules.
 
 If a successful check finds a different build or an empty release list, Zealot
 discards the outdated APK. A failed check keeps the validated download available

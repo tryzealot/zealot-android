@@ -19,7 +19,7 @@ jobs:
           persist-credentials: false
 
       - name: Validate release changes in the pull request
-        if: github.event_name == 'pull_request' && github.base_ref == 'master'
+        if: github.event_name == 'pull_request' && github.base_ref == github.event.repository.default_branch
         env:
           BEFORE: ${{ github.event.pull_request.base.sha }}
         run: python3 .github/scripts/prepare-release.py "$BEFORE" "$RUNNER_TEMP/release-notes.md"
@@ -46,7 +46,7 @@ jobs:
         run: bash .github/scripts/run-gradle.sh :zealot:assembleDebug :app:assembleDebug :zealot:assembleRelease :app:assembleRelease
 
       - name: Check compatibility with the checked-in JVM API baseline
-        run: python3 .github/scripts/check-api.py zealot/build/outputs/aar/zealot-release.aar --baseline zealot/api/v0.3.1.txt
+        run: python3 .github/scripts/check-api.py zealot/build/outputs/aar/zealot-release.aar --baseline zealot/api/v0.4.0.txt
 
       - name: Run Android lint
         run: bash .github/scripts/run-gradle.sh :zealot:lint :app:lint
@@ -59,6 +59,12 @@ jobs:
 
       - name: Build independent Java and Kotlin consumers with R8
         run: bash .github/scripts/run-gradle.sh -p publication-smoke assembleDebug assembleRelease
+
+      - name: Check that R8 kept the WorkManager database constructor in the consumer APK
+        run: |
+          analyzer=$(command -v apkanalyzer || echo "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer")
+          "$analyzer" dex code --class androidx.work.impl.WorkDatabase_Impl --method '<init>()V' \
+            publication-smoke/build/outputs/apk/release/zealot-publication-smoke-release-unsigned.apk
 
       - name: Verify JitPack built this tag
         if: startsWith(github.ref, 'refs/tags/v')
@@ -74,7 +80,10 @@ jobs:
               -PzealotRepository=jitpack assembleDebug assembleRelease
 
   release:
-    if: github.repository == 'tryzealot/zealot-android' && github.event_name == 'push' && github.ref == 'refs/heads/master' && !github.event.deleted
+    if: >-
+      github.repository == 'tryzealot/zealot-android' &&
+      github.event_name == 'push' && github.ref_type == 'branch' &&
+      github.ref_name == github.event.repository.default_branch && !github.event.deleted
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 25

@@ -72,7 +72,7 @@ class UpdatePrompts private constructor(
     private val application = activity.application
     private val deferredReleases = deferredByApplication.getOrPut(application) { mutableSetOf() }
     private val minimizedJobs = minimizedByApplication.getOrPut(application) { mutableMapOf() }
-    private val banner = UpdatePromptBanner(activity, locale)
+    private val banner = UpdatePromptBanner(activity, locale, sheetTheme, sheetTypeface)
     private var focused = activity.hasWindowFocus()
     private var resumed = true.takeIf { focused }
     private var closed = false
@@ -83,15 +83,22 @@ class UpdatePrompts private constructor(
     private var openedBuild: String? = null
     private var notice: UpdateNotice? = null
     private var retryAction: RetryAction? = null
-    private val apkUpdates = if (downloadUpdates) {
+    private val apkUpdates = if (downloadUpdates) createDownloads(activity, locale) else null
+
+    private fun createDownloads(activity: Activity, locale: Locale?): ApkUpdates? {
         val reason = ApkUpdates.unavailableReason(activity)
-        if (reason == null) {
-            ApkUpdates(application, channel.endpoint, channel.key, locale, ::refresh)
-        } else {
+        if (reason != null) {
             Log.w("Zealot", "APK downloads unavailable: $reason. Using release links.")
+            return null
+        }
+        return try {
+            ApkUpdates(application, channel.endpoint, channel.key, locale, ::refresh)
+        } catch (error: IllegalStateException) {
+            // Hosts with a custom WorkManager initializer may attach prompts before it is ready.
+            Log.w("Zealot", "WorkManager unavailable. Using release links.", error)
             null
         }
-    } else null
+    }
 
     /**
      * Whether this handle is configured for in-app APK downloads. Individual releases
@@ -176,12 +183,7 @@ class UpdatePrompts private constructor(
         val transfer = apkUpdates?.status()
         val minimized = minimizedJobs[channel]?.takeIf { it.id == apkUpdates?.workId }
         val visible = when {
-            transfer != null && minimized != null -> UpdateNotice.Minimized(when (transfer.stage) {
-                ApkUpdateStatus.Stage.READY -> R.string.zealot_apk_ready
-                ApkUpdateStatus.Stage.FAILED -> R.string.zealot_apk_failed
-                ApkUpdateStatus.Stage.INSTALLING -> R.string.zealot_apk_installing
-                else -> R.string.zealot_apk_view_download
-            })
+            transfer != null && minimized != null -> UpdateNotice.Minimized(transfer)
             manual && call != null && (transfer?.stage == ApkUpdateStatus.Stage.FAILED ||
                 transfer?.stage == ApkUpdateStatus.Stage.READY) -> UpdateNotice.Checking
             transfer != null ->

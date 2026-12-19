@@ -13,8 +13,10 @@ import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.ScaleDrawable
+import android.graphics.text.LineBreaker
 import android.os.Build
 import android.text.BidiFormatter
+import android.text.Layout
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -45,13 +47,18 @@ internal sealed interface UpdateNotice {
         val download: Boolean = false
     ) : UpdateNotice
     data class Apk(val status: ApkUpdateStatus, val release: ReleaseInfo?) : UpdateNotice
-    data class Minimized(val label: Int) : UpdateNotice
+    data class Minimized(val status: ApkUpdateStatus) : UpdateNotice
     data object Checking : UpdateNotice
     data object Current : UpdateNotice
     data object CheckFailed : UpdateNotice
 }
 
-internal class UpdatePromptBanner(activity: Activity, private val locale: Locale?) {
+internal class UpdatePromptBanner(
+    activity: Activity,
+    private val locale: Locale?,
+    private val theme: Int,
+    private val typeface: Typeface?
+) {
     private val activityReference = WeakReference(activity)
     private var shown: UpdateNotice? = null
     private var card: BannerContent? = null
@@ -67,6 +74,14 @@ internal class UpdatePromptBanner(activity: Activity, private val locale: Locale
         expand: () -> Unit = {}
     ) {
         if (notice == shown && card?.parent != null) return
+        val previous = shown
+        if (previous is UpdateNotice.Minimized && notice is UpdateNotice.Minimized &&
+            previous.status.stage == notice.status.stage && card?.parent != null
+        ) {
+            card?.updateCompactAction(notice.status)
+            shown = notice
+            return
+        }
         if (notice == null) {
             dismissCard()
             return
@@ -75,7 +90,8 @@ internal class UpdatePromptBanner(activity: Activity, private val locale: Locale
         hide()
         val activity = activityReference.get() ?: return
         val content = activity.findViewById<View>(android.R.id.content) as? FrameLayout ?: return
-        val builder = BannerContent(activity).apply { setUpdateLocale(locale) }
+        val builder = BannerContent(activity, UpdateSheetColors(activity, theme), typeface, isSheet = false)
+        builder.setUpdateLocale(locale)
         builder.populate(notice, open, later, retry, dismiss, transferAction, expand)
 
         val params = FrameLayout.LayoutParams(
@@ -99,12 +115,20 @@ internal class UpdatePromptBanner(activity: Activity, private val locale: Locale
             val safeSide = maxOf(0, frame.left - location[0], location[0] + content.width - frame.right)
             val safeBottom = maxOf(0, location[1] + content.height - frame.bottom)
             val margin = builder.dp(16)
-            val maxWidth = builder.dp(if (notice is UpdateNotice.Minimized) 320 else 440)
+            val compact = notice is UpdateNotice.Minimized
+            val maxWidth = builder.dp(if (compact) 320 else 440)
             val width = (content.width - 2 * (safeSide + margin)).coerceIn(1, maxWidth)
-            val bottom = safeBottom + margin
+            // Leave room for app navigation when the download runs in the background.
+            val spareHeight = minOf(frame.height(), content.height - safeBottom) - builder.height - 2 * margin
+            val clearance = if (compact) spareHeight.coerceIn(0, builder.dp(80)) else 0
+            val bottom = safeBottom + margin + clearance
+            val side = (content.width - width) / 2
+            val targetWidth = if (compact) ViewGroup.LayoutParams.WRAP_CONTENT else width
             builder.fitNotes(minOf(content.height, frame.height()))
-            if (params.width != width || params.bottomMargin != bottom) {
-                params.width = width
+            if (params.width != targetWidth || params.bottomMargin != bottom || params.leftMargin != side) {
+                params.width = targetWidth
+                params.leftMargin = side
+                params.rightMargin = side
                 params.bottomMargin = bottom
                 builder.layoutParams = params
                 builder.fitActions(width)
@@ -125,6 +149,7 @@ internal class UpdatePromptBanner(activity: Activity, private val locale: Locale
         val view = card
         card = null
         shown = null
+        view?.deactivate()
         view?.animate()?.cancel()
         (view?.parent as? ViewGroup)?.removeView(view)
     }
@@ -146,10 +171,10 @@ internal class UpdatePromptBanner(activity: Activity, private val locale: Locale
 
 internal class BannerContent(
     context: Context,
-    private val sheetColors: UpdateSheetColors? = null,
-    private val sheetTypeface: Typeface? = null
+    private val sheetColors: UpdateSheetColors,
+    private val sheetTypeface: Typeface?,
+    private val isSheet: Boolean
 ) : LinearLayout(context) {
-    private val isSheet = sheetColors != null
     private val emphasizedTypeface = when {
         sheetTypeface == null -> Typeface.create("sans-serif-medium", Typeface.NORMAL)
         Build.VERSION.SDK_INT >= 28 -> Typeface.create(sheetTypeface, 500, sheetTypeface.isItalic)
@@ -162,12 +187,13 @@ internal class BannerContent(
     private var notes: ReleaseNotesScrollView? = null
     private var downloadProgress: ProgressBar? = null
     private var percentLabel: TextView? = null
-    private val percentFormat by lazy {
+    private var compactButton: Button? = null
+    private val textLocale by lazy {
         val config = strings.resources.configuration
         @Suppress("DEPRECATION")
-        val locale = if (Build.VERSION.SDK_INT >= 24) config.locales[0] else config.locale
-        NumberFormat.getPercentInstance(locale)
+        if (Build.VERSION.SDK_INT >= 24) config.locales[0] else config.locale
     }
+    private val percentFormat by lazy { NumberFormat.getPercentInstance(textLocale) }
     private var active = true
 
     init {
@@ -212,11 +238,7 @@ internal class BannerContent(
                 )
             }
             is UpdateNotice.Apk -> transfer(notice, dismiss, transferAction, minimize)
-            is UpdateNotice.Minimized -> {
-                // Keep the entire action reachable at large font sizes.
-                setPadding(dp(4), dp(2), dp(4), dp(2))
-                addView(button(notice.label) { expand() }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-            }
+            is UpdateNotice.Minimized -> compactAction(notice.status, expand)
             UpdateNotice.Checking -> title(R.string.zealot_prompt_checking, busy = true)
             UpdateNotice.Current -> {
                 title(R.string.zealot_prompt_current)
@@ -231,6 +253,45 @@ internal class BannerContent(
                 )
             }
         }
+    }
+
+    private fun compactAction(status: ApkUpdateStatus, expand: () -> Unit) {
+        setPadding(0, 0, 0, 0)
+        background = shape(color(R.color.zealot_prompt_accent), 24)
+        elevation = dp(4).toFloat()
+        val stage = status.stage
+        val label = when (stage) {
+            Stage.QUEUED -> R.string.zealot_apk_queued
+            Stage.DOWNLOADING -> R.string.zealot_apk_view_download
+            Stage.VERIFYING -> R.string.zealot_apk_verifying
+            Stage.READY -> R.string.zealot_apk_ready
+            Stage.INSTALLING -> R.string.zealot_apk_installing
+            Stage.FAILED -> R.string.zealot_apk_failed
+        }
+        val compact = button(label, primary = true) { expand() }.apply {
+            setPadding(dp(20), dp(10), dp(20), dp(10))
+            val icon = when (stage) {
+                Stage.DOWNLOADING -> R.drawable.zealot_download
+                Stage.READY -> R.drawable.zealot_ready
+                else -> null
+            }
+            if (icon != null) {
+                val drawable = context.getDrawable(icon)?.mutate()?.apply { setTint(currentTextColor) }
+                setCompoundDrawablesRelativeWithIntrinsicBounds(drawable, null, null, null)
+                compoundDrawablePadding = dp(8)
+            }
+            if (stage == Stage.DOWNLOADING) {
+                fontFeatureSettings = "'tnum'"
+                // Reserve space for three digits so the button stays put as progress changes.
+                minWidth = paint.measureText(compactProgress(100)).roundToInt() +
+                    compoundPaddingLeft + compoundPaddingRight
+            }
+            accessibilityLiveRegion = if (stage == Stage.READY || stage == Stage.FAILED)
+                ACCESSIBILITY_LIVE_REGION_POLITE else ACCESSIBILITY_LIVE_REGION_NONE
+        }
+        compactButton = compact
+        updateCompactAction(status)
+        addView(compact, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
     }
 
     fun setUpdateLocale(locale: Locale?) {
@@ -333,10 +394,7 @@ internal class BannerContent(
     fun title(label: Int, busy: Boolean = false) {
         val line = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
         if (busy) {
-            val progress = ProgressBar(context).apply {
-                indeterminateTintList = ColorStateList.valueOf(color(R.color.zealot_prompt_accent))
-                importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-            }
+            val progress = UpdateSpinner(context, color(R.color.zealot_prompt_accent))
             line.addView(progress, LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(12) })
         }
         line.addView(heading(label), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
@@ -364,26 +422,11 @@ internal class BannerContent(
                     Stage.VERIFYING -> R.string.zealot_apk_verifying
                     else -> R.string.zealot_apk_downloading
                 }
-                val header = LinearLayout(context).apply {
-                    gravity = Gravity.CENTER_VERTICAL
-                    addView(heading(label), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-                    if (status.stage == Stage.DOWNLOADING) {
-                        percentLabel = body("", lines = 1).apply {
-                            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-                            if (isSheet) {
-                                fontFeatureSettings = "'tnum'"
-                                typeface = emphasizedTypeface
-                                minWidth = paint.measureText(percentFormat.format(1.0)).roundToInt()
-                                gravity = Gravity.END
-                            }
-                            addView(this, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
-                                marginStart = dp(12)
-                            })
-                        }
-                    }
-                }
-                addView(header, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-                downloadProgress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
+                addView(heading(label).apply {
+                    if (isSheet) textSize = 20f
+                })
+                val progressRow = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
+                val progress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
                     progressTintList = ColorStateList.valueOf(color(R.color.zealot_prompt_accent))
                     indeterminateTintList = progressTintList
                     if (isSheet) {
@@ -395,12 +438,25 @@ internal class BannerContent(
                             setId(1, android.R.id.progress)
                         }
                     }
-                    addView(this, LayoutParams(
-                        LayoutParams.MATCH_PARENT, if (isSheet) dp(6) else LayoutParams.WRAP_CONTENT
-                    ).apply {
-                        topMargin = dp(if (isSheet) 12 else 8)
+                }
+                downloadProgress = progress
+                progressRow.addView(progress, LayoutParams(0, if (isSheet) dp(6) else LayoutParams.WRAP_CONTENT, 1f))
+                if (status.stage == Stage.DOWNLOADING) {
+                    val percent = body("", lines = 1).apply {
+                        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+                        fontFeatureSettings = "'tnum'"
+                        typeface = emphasizedTypeface
+                        minWidth = paint.measureText(percentFormat.format(1.0)).roundToInt()
+                        gravity = Gravity.END
+                    }
+                    percentLabel = percent
+                    progressRow.addView(percent, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                        marginStart = dp(12)
                     })
                 }
+                addView(progressRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = dp(8)
+                })
                 setDownloadProgress(status.percent)
                 val cancel = button(R.string.zealot_apk_cancel) { perform() }
                 if (minimize == null) actions(cancel) else actions(
@@ -444,6 +500,16 @@ internal class BannerContent(
         }
     }
 
+    private fun compactProgress(percent: Int) = strings.getString(
+        R.string.zealot_apk_compact_progress, percentFormat.format(percent / 100.0)
+    )
+
+    fun updateCompactAction(status: ApkUpdateStatus) {
+        if (status.stage != Stage.DOWNLOADING) return
+        compactButton?.text = if (status.percent in 0..100) compactProgress(status.percent)
+            else strings.getString(R.string.zealot_apk_view_download)
+    }
+
     fun setDownloadProgress(percent: Int) {
         downloadProgress?.apply {
             if (isIndeterminate != (percent < 0)) isIndeterminate = percent < 0
@@ -460,8 +526,12 @@ internal class BannerContent(
 
     fun button(label: Int, primary: Boolean = false, action: Button.() -> Unit): Button =
         Button(context).apply {
+            textLocale = this@BannerContent.textLocale
             text = strings.getText(label)
             isAllCaps = false
+            isSingleLine = false
+            ellipsize = null
+            gravity = Gravity.CENTER
             textSize = 14f
             typeface = emphasizedTypeface
             minHeight = dp(48)
@@ -475,6 +545,7 @@ internal class BannerContent(
                 shape(if (primary) color(R.color.zealot_prompt_accent) else 0, radius),
                 shape(color(R.color.zealot_prompt_surface), radius)
             )
+            backgroundTintList = null
             background = if (isSheet) InsetDrawable(ripple, 0, dp(4), 0, dp(4)) else ripple
             val horizontal = dp(if (isSheet) 20 else 14)
             val vertical = dp(if (isSheet) 8 else 0)
@@ -528,6 +599,9 @@ internal class BannerContent(
     }
 
     private fun heading(label: Int) = TextView(context).apply {
+        textLocale = this@BannerContent.textLocale
+        if (Build.VERSION.SDK_INT >= 29) breakStrategy = LineBreaker.BREAK_STRATEGY_BALANCED
+        if (Build.VERSION.SDK_INT >= 23) hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NORMAL
         text = strings.getText(label)
         textSize = if (isSheet) 22f else 18f
         typeface = emphasizedTypeface
@@ -537,6 +611,7 @@ internal class BannerContent(
     }
 
     private fun body(value: CharSequence, lines: Int = Int.MAX_VALUE) = TextView(context).apply {
+        textLocale = this@BannerContent.textLocale
         text = value
         textSize = 14f
         sheetTypeface?.let { typeface = it }
@@ -550,8 +625,7 @@ internal class BannerContent(
         cornerRadius = dp(radius).toFloat()
     }
 
-    @Suppress("DEPRECATION")
-    private fun color(id: Int): Int = sheetColors?.color(id) ?: resources.getColor(id)
+    private fun color(id: Int): Int = sheetColors.color(id)
 }
 
 private class ReleaseNotesScrollView(context: Context) : ScrollView(context) {

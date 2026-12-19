@@ -72,8 +72,10 @@ family applies to headings, release notes, buttons, and the percentage label.
 Use `setUpdateSheetFont(0)` or `setUpdateSheetTypeface(null)` to restore the
 default. Both setters work from Java.
 
-The compact status, standalone dialog and system installer have their own
-appearance.
+The same colors and typeface apply to automatic prompts and the compact
+download action. The compact action uses `zealotSheetAccent` for its background
+and `zealotSheetOnAccent` for its text. The standalone dialog and Android
+installer keep their own appearance.
 
 ## Language
 

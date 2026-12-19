@@ -126,7 +126,7 @@ class Zealot private constructor(context: Context) {
     }
 
     /**
-     * Applies an Android style overlay to the in-app update sheet's colors.
+     * Applies an Android color overlay to the update sheet, prompts and minimized download action.
      * Set it before attaching prompts. Pass 0 to restore the default palette.
      */
     fun setUpdateSheetTheme(@StyleRes theme: Int): Zealot {
@@ -135,7 +135,7 @@ class Zealot private constructor(context: Context) {
     }
 
     /**
-     * Sets the typeface for the in-app update sheet independently of its color theme.
+     * Sets the typeface for the update sheet, prompts and minimized download action.
      * Set it before attaching prompts. Pass null to restore the default typography.
      */
     fun setUpdateSheetTypeface(typeface: Typeface?): Zealot {

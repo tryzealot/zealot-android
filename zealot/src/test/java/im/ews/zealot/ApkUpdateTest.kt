@@ -144,6 +144,11 @@ class ApkUpdateTest {
         val release = ReleaseInfo("2.0", "2", "https://example.org/update.apk", "")
         downloads.observe()
         try {
+            // A non-ASCII fragment can fit the URL length limit but exceed WorkManager's byte limit.
+            val oversized = release.copy(installUrl = release.installUrl + "#" + "界".repeat(4_000))
+            assertFalse(downloads.canDownload(oversized))
+            downloads.download(oversized)
+            assertNull(downloads.workId)
             downloads.download(release)
             val id = requireNotNull(downloads.workId)
             val driver = requireNotNull(WorkManagerTestInitHelper.getTestDriver(app))

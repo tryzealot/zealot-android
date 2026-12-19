@@ -10,10 +10,10 @@
 
 ## Prepare a release
 
-1. Start a short branch from upstream `master`. In the release PR, increase `sdkVersion` in `version.properties` and move the entries you are shipping from `## Unreleased` into a matching `## X.Y.Z` section in [CHANGELOG.md](CHANGELOG.md). Link user-facing changes to the corresponding PRs.
+1. Start a short branch from the upstream default branch. In the release PR, increase `sdkVersion` in `version.properties` and move the entries you are shipping from `## Unreleased` into a matching `## X.Y.Z` section in [CHANGELOG.md](CHANGELOG.md). Link user-facing changes to the corresponding PRs.
 2. Wait for Android CI. It builds the SDK and sample, checks public JVM signatures against the checked-in baseline, runs lint and unit tests, and compiles independent Java and Kotlin consumers against the local Maven publication in debug and release with R8.
 3. To test JitPack before tagging, build the independent consumer against the exact reviewed commit SHA on the fork. If runtime behavior changed, test that same SHA in a representative app.
-4. After merge, wait for the Android workflow on upstream `master`. Its release job creates an annotated tag on the commit that passed CI, verifies that JitPack built that exact commit, and builds the independent consumer in debug and release with R8 before publishing.
+4. After merge, wait for the Android workflow on the upstream default branch. Its release job creates an annotated tag on the commit that passed CI, verifies that JitPack built that exact commit, and builds the independent consumer in debug and release with R8 before publishing.
 5. Once publication succeeds, update the stable version, release link, and dependency example in the [README](README.md#install). Update screenshots and preview labels if the release changes the quickstart experience or publishes a preview feature.
 
 To verify an untagged commit, set `owner` to the fork owner and `commit` to the
@@ -36,9 +36,10 @@ GROUP="com.github.$owner" VERSION="$tag" \
 ## Maintain the public API baseline
 
 CI compares the new release AAR with
-[`zealot/api/v0.3.1.txt`](zealot/api/v0.3.1.txt), a checked-in snapshot generated
-from the published AAR. The source artifact's SHA-256 is recorded for
-provenance. The snapshot contains public SDK types and their JVM members,
+[`zealot/api/v0.4.0.txt`](zealot/api/v0.4.0.txt), a checked-in snapshot generated
+from the published AAR. The source artifact's SHA-256 records its provenance.
+CI reads the snapshot locally and does not download the previous AAR.
+The snapshot contains public SDK types and their JVM members,
 including Kotlin default-argument methods and
 constructors used by precompiled callers. The check permits new members on
 these types. The independent consumer builds also exercise Java and Kotlin
@@ -51,14 +52,13 @@ coordinate, commit and AAR SHA-256 in the snapshot, then update the CI path.
 
 ```sh
 python3 .github/scripts/check-api.py "$published_aar" --snapshot \
-  $(awk -F ' [|] ' '!/^#/ { print $1 }' zealot/api/v0.3.1.txt | sort -u) \
-  im.ews.zealot.StartupUpdateCheck im.ews.zealot.UpdatePrompts
+  $(awk -F ' [|] ' '!/^#/ { print $1 }' zealot/api/v0.4.0.txt | sort -u)
 ```
 
 ## Automatic publication
 
-The release job runs only after a successful push build on
-`tryzealot/zealot-android:master`. Its repository `GITHUB_TOKEN` needs
+The release job runs only after a successful push build on the default branch
+of `tryzealot/zealot-android` (currently `main`). Its repository `GITHUB_TOKEN` needs
 `contents: write`, and repository rules must allow it to create release tags.
 The introduction of the workflow releases `0.3.1`. Subsequent releases require
 a version increase. Ordinary pushes with the same version skip publication.

@@ -34,4 +34,5 @@
   <string name="zealot_apk_permission">请在 Android 设置中允许此应用安装更新，然后返回此处。</string>
   <string name="zealot_apk_allow">允许安装</string>
   <string name="zealot_apk_blocked">Android 已阻止安装。请检查设备限制后重试。</string>
+  <string name="zealot_apk_compact_progress">正在下载 · %1$s</string>
 </resources>
