@@ -7,6 +7,27 @@ for published versions.
 
 Changes for the next release will be added here.
 
+## 0.4.1
+
+**Fixes a startup crash in minified apps.** With `v0.4.0`, R8 could remove the constructor that Room uses to open the WorkManager database. The SDK now ships the required keep rules.
+
+### What's Changed
+
+- Keep the configured colors and typeface when the update sheet is minimized. The button shows localized download progress when the file size is known and a check mark when the APK is ready.
+- Show a rotating indicator while checking for updates and preparing installation. Improve line wrapping at large font sizes and make scrollable release notes easier to spot.
+- Ignore taps on dismissed prompts and handle the Activity losing its window while the sheet opens.
+- Keep release links available when WorkManager has not been initialized or the download request exceeds its input size limit.
+
+### Upgrade
+
+Change the dependency version from `v0.4.0` to `v0.4.1`. No source or manifest changes are required. If you added a keep rule for `androidx.work.impl.WorkDatabase_Impl` solely to work around the startup crash, you can remove it after upgrading.
+
+### Versions and Dependencies
+
+- Android API 21 or later with `compileSdk` 37 or later.
+- Dependencies remain OkHttp `5.5.1`, AndroidX Core `1.13.1` and WorkManager `2.10.5`.
+- Built with JDK `17`, Gradle `9.9.2` and Android Gradle Plugin `9.5.2`.
+
 ## 0.4.0
 
 ### What's Changed
